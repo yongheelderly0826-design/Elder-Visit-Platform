@@ -21,12 +21,14 @@ import {
   Trash2,
   UserPlus,
   Volume2,
+  Wallet,
   X,
   XCircle,
 } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
 import { useCan } from "@/components/auth/permission-provider";
 import { Button } from "@/components/ui/button";
+import { PassbookReviewPanel } from "@/components/manager/passbook-review-panel";
 import { VisitorCorrectionDialog } from "@/components/workspace/visitor-correction-dialog";
 import { DeskClerksPanel } from "@/components/workspace/desk-clerks-panel";
 import { workspaceRoles } from "@/lib/domain/permissions";
@@ -65,12 +67,14 @@ type UserManagementTab =
   | "pending"
   | "approved"
   | "supplement"
+  | "passbook"
   | "desk_clerks"
   | "registration"
   | "flow";
 
 export function UsersPanel() {
   const canReviewUsers = useCan("users.review");
+  const canManagePassbook = useCan("users.manage");
   const [payload, setPayload] = useState<UsersPayload | null>(null);
   const [loadState, setLoadState] = useState<"loading" | "ready" | "error">("loading");
   const [loadError, setLoadError] = useState<string | null>(null);
@@ -434,8 +438,10 @@ export function UsersPanel() {
           </section>
 
           <section className="rounded-lg border bg-card p-2">
-            <div className="grid grid-cols-3 gap-2 sm:grid-cols-4 lg:grid-cols-7">
-              {(Object.keys(userManagementTabLabels) as UserManagementTab[]).map((tab) => (
+            <div className="grid grid-cols-3 gap-2 sm:grid-cols-4 lg:grid-cols-8">
+              {(Object.keys(userManagementTabLabels) as UserManagementTab[])
+                .filter((tab) => tab !== "passbook" || canManagePassbook)
+                .map((tab) => (
                 <button
                   key={tab}
                   type="button"
@@ -446,7 +452,14 @@ export function UsersPanel() {
                   }`}
                   onClick={() => setActiveTab(tab)}
                 >
-                  {userManagementTabLabels[tab]}
+                  {tab === "passbook" ? (
+                    <span className="inline-flex items-center justify-center gap-1">
+                      <Wallet className="h-3.5 w-3.5" />
+                      {userManagementTabLabels[tab]}
+                    </span>
+                  ) : (
+                    userManagementTabLabels[tab]
+                  )}
                 </button>
               ))}
             </div>
@@ -525,6 +538,12 @@ export function UsersPanel() {
               onVerified={handleVisitorVerified}
               onCorrected={handleVisitorCorrected}
             />
+          )}
+
+          {activeTab === "passbook" && canManagePassbook && (
+            <section className="rounded-lg border bg-card p-4">
+              <PassbookReviewPanel />
+            </section>
           )}
 
           {activeTab === "desk_clerks" && <DeskClerksPanel />}
@@ -717,6 +736,7 @@ const userManagementTabLabels: Record<UserManagementTab, string> = {
   pending: "待審核",
   approved: "訪員名冊",
   supplement: "待補資料",
+  passbook: "存摺補件",
   desk_clerks: "臨時登打",
   registration: "註冊入口",
   flow: "流程索引",
