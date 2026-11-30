@@ -32,6 +32,8 @@ export type CaseProgressBuckets = {
   F_roster_only_pending: number;
   F_roster_only_result: number;
   F_system_only: number;
+  /** 對照桶：形態＝未遇（可與 A–F 重疊；強制重算後才有索引） */
+  G_missed: number;
 };
 
 export type CaseProgressSample = {
@@ -175,6 +177,7 @@ export const CASE_PROGRESS_BUCKET_LABELS: Record<keyof CaseProgressBuckets, stri
   F_roster_only_pending: "F 僅清冊（待訪）",
   F_roster_only_result: "F 僅清冊（有結果）",
   F_system_only: "F 僅系統",
+  G_missed: "G 未遇（關懷表／直 KEY／清冊）",
 };
 
 export function emptyCaseProgressSummary(): CaseProgressSummaryPayload {
@@ -220,6 +223,7 @@ export function emptyCaseProgressSummary(): CaseProgressSummaryPayload {
       F_roster_only_pending: 0,
       F_roster_only_result: 0,
       F_system_only: 0,
+      G_missed: 0,
     },
     roster_status_cross: {},
     samples_by_bucket: {},

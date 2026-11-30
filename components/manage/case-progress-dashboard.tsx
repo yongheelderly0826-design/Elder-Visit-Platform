@@ -581,7 +581,7 @@ export function CaseProgressDashboard() {
         icon={ContactRound}
         eyebrow="個案視角"
         title="個案進度儀表板"
-        description="以個案為母體：已 KEY 關懷表與直 KEY 分別標示；並對照清冊全量分桶（A–F）。點選分桶可開啟全量名單（分頁、遮罩）；再點列可看訪視／KEY 詳情。里別進度請看衛福部進度儀表板。"
+        description="以個案為母體：已 KEY 關懷表與直 KEY 分別標示；並對照清冊全量分桶（A–F）與未遇對照桶（G）。G 可與 A–F 重疊。點選分桶可開啟全量名單（分頁、遮罩）；再點列可看訪視／KEY 詳情。新增分桶後請先「強制重算」。里別進度請看衛福部進度儀表板。"
       />
 
       <div className="flex flex-wrap items-center gap-2">

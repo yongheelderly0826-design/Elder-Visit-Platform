@@ -187,6 +187,8 @@ var WorkerFeeStatsModule = (function () {
     indexRows.forEach(function (row) {
       var caseId = String(row.case_id || '').trim();
       if (!caseId) return;
+      // G_missed 為對照桶，與 A–F 重疊；計費只讀互斥桶，避免同一案加兩次
+      if (String(row.bucket || '').trim() === 'G_missed') return;
       var cfFlag = String(row.has_careform || '').trim().toUpperCase();
       var markFlag = String(row.has_direct_mark || '').trim().toUpperCase();
       var hasCf = cfFlag === 'Y' || cfFlag === 'TRUE' || cfFlag === '1';

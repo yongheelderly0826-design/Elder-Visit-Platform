@@ -65,6 +65,7 @@ function mapPayload(raw: Record<string, unknown>): CaseProgressSummaryPayload {
       F_roster_only_pending: asNumber(buckets.F_roster_only_pending),
       F_roster_only_result: asNumber(buckets.F_roster_only_result),
       F_system_only: asNumber(buckets.F_system_only),
+      G_missed: asNumber(buckets.G_missed),
     },
     roster_status_cross:
       (raw.roster_status_cross as CaseProgressSummaryPayload["roster_status_cross"]) ?? {},

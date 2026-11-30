@@ -20,6 +20,7 @@ var CaseProgressModule = (function () {
     'F_roster_only_pending',
     'F_roster_only_result',
     'F_system_only',
+    'G_missed',
   ];
 
   var ROSTER_HEADERS = [
@@ -108,7 +109,37 @@ var CaseProgressModule = (function () {
       F_roster_only_pending: 0,
       F_roster_only_result: 0,
       F_system_only: 0,
+      G_missed: 0,
     };
+  }
+
+  /** 對齊 WorkerFeeStats morphFromLabel_（僅辨識未遇） */
+  function morphLabelIsMissed_(label) {
+    var s = String(label || '').trim();
+    if (!s) return false;
+    if (s === '未遇' || s === '空訪' || s === 'missed') return true;
+    return s.indexOf('未遇') >= 0;
+  }
+
+  /**
+   * 形態是否為未遇（對照桶 G）。
+   * 有關懷表：對齊 fee morph——住址不詳／拒訪不算未遇；visit_result=未遇 算未遇（含一鍵未遇 answers=查無）。
+   * 無關懷表：直 KEY → 名冊 visit_status → 清冊 status。
+   */
+  function isMissedCase_(careformVisitResult, careformVisitStatus, markOutcome, visitStatus, rosterStatus) {
+    var vs = String(careformVisitStatus || '').trim();
+    var vr = String(careformVisitResult || '').trim();
+    var hasCfFields = Boolean(vr || vs);
+    if (hasCfFields) {
+      if (vs === '住址不詳') return false;
+      if (vs === '拒絕訪視' || vs === '拒訪') return false;
+      if (vr === '未遇' || vr.indexOf('未遇') >= 0) return true;
+      if (morphLabelIsMissed_(vs) || morphLabelIsMissed_(vr)) return true;
+      return false;
+    }
+    if (morphLabelIsMissed_(markOutcome)) return true;
+    if (morphLabelIsMissed_(visitStatus)) return true;
+    return morphLabelIsMissed_(rosterStatus);
   }
 
   function toIndexRow_(bucket, seq, sample, rawName, rawId) {
@@ -940,8 +971,23 @@ var CaseProgressModule = (function () {
         channel: hasCareform && hasMark ? '關懷表+直KEY' : hasCareform ? '已KEY關懷表' : hasMark ? '直KEY' : '無痕跡',
       };
 
+      function maybePushMissed_() {
+        if (
+          isMissedCase_(
+            careformVisitResult,
+            careformVisitStatus,
+            sample.mark_outcome,
+            sample.visit_status,
+            sample.roster_status
+          )
+        ) {
+          pushBucket('G_missed', sample, caseRow.name, nid);
+        }
+      }
+
       if (!roster) {
         pushBucket('F_system_only', sample, caseRow.name, nid);
+        maybePushMissed_();
         return;
       }
 
@@ -971,6 +1017,7 @@ var CaseProgressModule = (function () {
       } else {
         pushBucket('E_both_pending', sample, caseRow.name, nid);
       }
+      maybePushMissed_();
     });
 
     Object.keys(rosterById).forEach(function (nid) {
@@ -1001,6 +1048,17 @@ var CaseProgressModule = (function () {
         pushBucket('F_roster_only_result', sample, roster.name, nid);
       } else {
         pushBucket('F_roster_only_pending', sample, roster.name, nid);
+      }
+      if (
+        isMissedCase_(
+          sample.careform_visit_result,
+          sample.careform_visit_status,
+          sample.mark_outcome,
+          sample.visit_status,
+          sample.roster_status
+        )
+      ) {
+        pushBucket('G_missed', sample, roster.name, nid);
       }
     });
 
@@ -1050,6 +1108,7 @@ var CaseProgressModule = (function () {
         '「直 KEY」= 本平台 MOHW 進度標記（proxy），不代表衛福後台一定已 KEY 成功。',
         '「已 KEY 關懷表」= 關懷表狀態為已提交／已稽核。',
         '「有紀錄」= 關懷表 ∪ 直 KEY（兩者皆分別標示）。',
+        '「G 未遇」= 對照桶（可與 A–F 重疊）：關懷表 visit_result=未遇（含一鍵未遇）、或直 KEY／清冊標未遇；住址不詳／拒訪不算入 G。',
         '點選分桶可開啟全量名單（分頁）；再點列可看訪視／KEY 詳情。大桶來自分桶索引，請於強制重算後使用。',
       ],
       _index_rows: indexRows,

@@ -192,7 +192,10 @@ var ProgressCorrectionModule = (function () {
       var row = rows[i];
       var village = String(row.village || '').trim();
       if (villageFilter && village !== villageFilter) continue;
-      if (bucketFilter && String(row.bucket || '') !== bucketFilter) continue;
+      var rowBucket = String(row.bucket || '').trim();
+      if (bucketFilter && rowBucket !== bucketFilter) continue;
+      // 未指定桶時略過 G 對照桶，避免與 A–F 重複列
+      if (!bucketFilter && rowBucket === 'G_missed') continue;
       villages[village || '（空白）'] = true;
 
       var builder = String(row.builder_name || '').trim();
