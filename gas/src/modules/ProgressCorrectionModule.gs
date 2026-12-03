@@ -89,6 +89,55 @@ var ProgressCorrectionModule = (function () {
     return map;
   }
 
+  /** 關懷表 sheet 無 case_id 欄；經派案／編碼對回 case。 */
+  function assignmentCaseIdById_() {
+    var map = {};
+    SheetHelper.rowsToObjects(SheetHelper.getSheet(Config.SHEET_NAMES.ASSIGNMENTS)).forEach(
+      function (row) {
+        var asgId = String(row.assignment_id || '').trim();
+        var caseId = String(row.case_id || '').trim();
+        if (asgId && caseId) map[asgId] = caseId;
+      }
+    );
+    return map;
+  }
+
+  function caseMetaByEncodedId_(casesById) {
+    var map = {};
+    Object.keys(casesById || {}).forEach(function (caseId) {
+      var meta = casesById[caseId];
+      var encoded = String((meta && meta.encoded_id) || '').trim();
+      if (encoded && !map[encoded]) map[encoded] = caseId;
+    });
+    return map;
+  }
+
+  function resolveCareformCaseId_(cf, asgCaseById, casesByEncoded) {
+    var direct = String((cf && cf.case_id) || '').trim();
+    if (direct) return direct;
+    var asgId = String((cf && cf.assignment_id) || '').trim();
+    if (asgId && asgCaseById[asgId]) return asgCaseById[asgId];
+    var encoded = String((cf && cf.encoded_id) || '').trim();
+    if (encoded && casesByEncoded[encoded]) return casesByEncoded[encoded];
+    return '';
+  }
+
+  function visitorNameById_() {
+    var map = {};
+    try {
+      SheetHelper.rowsToObjects(SheetHelper.getSheet(Config.SHEET_NAMES.VISITORS)).forEach(
+        function (row) {
+          var id = String(row.visitor_id || '').trim();
+          var name = String(row.name || '').trim();
+          if (id) map[id] = name || id;
+        }
+      );
+    } catch (eVis) {
+      // optional
+    }
+    return map;
+  }
+
   /**
    * 列出 eligible 關懷表（可選里別）
    */
@@ -96,7 +145,10 @@ var ProgressCorrectionModule = (function () {
     params = params || {};
     var villageFilter = String(params.village_name || params.village || '').trim();
     var cases = caseMetaById_();
+    var asgCaseById = assignmentCaseIdById_();
+    var casesByEncoded = caseMetaByEncodedId_(cases);
     var deskByCase = latestDeskByCase_();
+    var visitorNames = visitorNameById_();
     var rows = SheetHelper.rowsToObjects(SheetHelper.getSheet(CAREFORMS));
     var out = [];
     var keyedNames = {};
@@ -104,7 +156,7 @@ var ProgressCorrectionModule = (function () {
     rows.forEach(function (cf) {
       var status = String(cf.status || '').trim();
       if (!VisitRecordIndex.ELIGIBLE[status]) return;
-      var caseId = String(cf.case_id || '').trim();
+      var caseId = resolveCareformCaseId_(cf, asgCaseById, casesByEncoded);
       var meta = cases[caseId] || {};
       var village = meta.village || '';
       if (villageFilter && village !== villageFilter) return;
@@ -115,18 +167,12 @@ var ProgressCorrectionModule = (function () {
         (desk &&
           (String(desk.display_name || '').trim() ||
             String(desk.clerk_id || '').trim())) ||
+        String(answers.correction_builder_name || '').trim() ||
         String(cf.keyed_by_name || '').trim() ||
         '';
       if (!builder) {
         var vid = String(cf.visitor_id || '').trim();
-        if (vid) {
-          try {
-            var visitor = VisitorModule.get(vid);
-            builder = String((visitor && visitor.name) || vid).trim();
-          } catch (eV) {
-            builder = vid;
-          }
-        }
+        if (vid) builder = String(visitorNames[vid] || vid).trim();
       }
       if (builder) keyedNames[builder] = true;
 
@@ -135,7 +181,7 @@ var ProgressCorrectionModule = (function () {
         source: 'careform',
         careform_id: String(cf.careform_id || ''),
         case_id: caseId,
-        name: meta.name || '',
+        name: meta.name || String(answers.name || ''),
         encoded_id: meta.encoded_id || String(cf.encoded_id || ''),
         village_name: village,
         village_seq: meta.village_seq,
@@ -273,6 +319,11 @@ var ProgressCorrectionModule = (function () {
       return { ok: false, reason: '非 eligible 關懷表' };
     }
 
+    var asgCaseById = assignmentCaseIdById_();
+    var cases = caseMetaById_();
+    var casesByEncoded = caseMetaByEncodedId_(cases);
+    var caseId = resolveCareformCaseId_(found, asgCaseById, casesByEncoded);
+
     var answers = parseAnswers_(found.answers_json);
     var sheetPatch = {};
     var touched = false;
@@ -315,16 +366,15 @@ var ProgressCorrectionModule = (function () {
 
     // 建檔：優先改最新 desk log display_name
     if (Object.prototype.hasOwnProperty.call(fields, 'keyed_by_name')) {
-      var caseId = String(found.case_id || '').trim();
       var builderName = String(fields.keyed_by_name || '').trim();
       var deskByCase = latestDeskByCase_();
-      var desk = deskByCase[caseId];
+      var desk = caseId ? deskByCase[caseId] : null;
       if (desk && desk.log_id) {
         SheetHelper.updateByKey(DESK, 'log_id', String(desk.log_id), {
           display_name: builderName,
         });
-      } else if (caseId) {
-        // 無 desk：寫入 answers 輔助欄，並同步索引時用
+      } else {
+        // 無 desk／無 case：寫入 answers 輔助欄，並同步索引時用
         answers = parseAnswers_(
           SheetHelper.findByKey(CAREFORMS, 'careform_id', careformId)[0].answers_json
         );
@@ -336,8 +386,8 @@ var ProgressCorrectionModule = (function () {
       }
     }
 
-    syncIndexForCase_(String(found.case_id || ''), fields);
-    return { ok: true, careform_id: careformId };
+    syncIndexForCase_(caseId, fields);
+    return { ok: true, careform_id: careformId, case_id: caseId };
   }
 
   function findActiveMarkForCase_(caseId) {
@@ -411,13 +461,21 @@ var ProgressCorrectionModule = (function () {
     var hasCf = String(sample.has_careform || '') === 'Y';
     var hasMark = String(sample.has_direct_mark || '') === 'Y';
 
-    // 優先回寫關懷表（避免全量 VisitRecordIndex.build）
+    // 優先回寫關懷表（關懷表無 case_id 欄，經派案／編碼對回）
     if (hasCf) {
       var cfId = '';
+      var asgCaseById = assignmentCaseIdById_();
+      var cases = caseMetaById_();
+      var casesByEncoded = caseMetaByEncodedId_(cases);
       var cfRows = SheetHelper.rowsToObjects(SheetHelper.getSheet(CAREFORMS));
       for (var c = cfRows.length - 1; c >= 0; c--) {
+        var resolvedCaseId = resolveCareformCaseId_(
+          cfRows[c],
+          asgCaseById,
+          casesByEncoded
+        );
         if (
-          String(cfRows[c].case_id || '') === caseId &&
+          resolvedCaseId === caseId &&
           VisitRecordIndex.ELIGIBLE[String(cfRows[c].status || '')]
         ) {
           cfId = String(cfRows[c].careform_id || '');

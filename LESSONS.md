@@ -1,3 +1,11 @@
+## Lesson: 進度修正「關懷表」分頁依里查詢曾恒為 0
+
+- **Trigger:** 同事開進度修正→關懷表→選里（如光明里／豫溪里）顯示 0/0，無法勾選改正；分桶索引同里有資料。
+- **Cause:** `關懷表登打` schema 無 `case_id`，`ProgressCorrectionModule.listCareforms` 卻用 `cf.case_id` 對 cases 取里別，村里永遠空白，一篩里就全濾掉。
+- **Rule:** 經 `assignment_id→派案.case_id`，再不行用 `encoded_id` 回查 case；patch 關懷表／索引回寫關懷表也走同一解析。勿對每列 `VisitorModule.get`（改一次載入訪查員對照）。
+- **Evidence:** `ProgressCorrectionModule.gs`, `SheetHelper` 關懷表登打欄位, `/manager/mohw-progress/corrections`.
+- **Added on:** 2026-12-03
+
 ## Lesson: 同案第二張關懷表時段防呆必須忽略訪查員 ID
 
 - **Trigger:** 未遇後再 KEY 成功（或異人補登）時，兩張表不可撞同一訪視時段；既有 `windowsOverlap` 要求訪查員 ID 交集，同案異人會漏擋。

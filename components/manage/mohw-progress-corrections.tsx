@@ -213,11 +213,31 @@ export function MohwProgressCorrections() {
     setQuery("");
   }, [source]);
 
+  const outcomeCounts = useMemo(() => {
+    const counts: Record<string, number> = { "": rows.length };
+    for (const item of outcomeOptions) counts[item] = 0;
+    for (const row of rows) {
+      const outcome = String(row.outcome || "").trim();
+      if (!outcome) continue;
+      if (outcome in counts) counts[outcome] += 1;
+      // 關懷表／舊資料：查無此人視為未遇名單
+      if (outcome === "查無此人" && "未遇" in counts) counts["未遇"] += 1;
+    }
+    return counts;
+  }, [rows, outcomeOptions]);
+
   const filtered = useMemo(() => {
     const q = query.trim().toLowerCase();
     return rows.filter((row) => {
       if (keyedFilter && row.keyed_by_name.trim() !== keyedFilter) return false;
-      if (outcomeFilter && row.outcome !== outcomeFilter) return false;
+      if (outcomeFilter) {
+        const outcome = String(row.outcome || "").trim();
+        const matched =
+          outcome === outcomeFilter ||
+          (outcomeFilter === "未遇" &&
+            (outcome === "查無此人" || outcome.includes("未遇")));
+        if (!matched) return false;
+      }
       if (!q) return true;
       const hay = [
         row.village_name,
@@ -580,6 +600,9 @@ export function MohwProgressCorrections() {
               {outcomeOptions.map((item) => (
                 <option key={item} value={item}>
                   {item}
+                  {typeof outcomeCounts[item] === "number"
+                    ? `（${outcomeCounts[item]}）`
+                    : ""}
                 </option>
               ))}
             </select>
@@ -594,10 +617,70 @@ export function MohwProgressCorrections() {
             />
           </label>
         </div>
+
+        <div className="flex flex-wrap items-center gap-2">
+          <span className="text-xs font-medium text-muted-foreground">快速名單</span>
+          <button
+            type="button"
+            className={`rounded-full border px-3 py-1.5 text-sm ${
+              outcomeFilter === ""
+                ? "border-primary bg-primary/10 font-medium text-primary"
+                : "bg-background hover:bg-muted/40"
+            }`}
+            onClick={() => setOutcomeFilter("")}
+          >
+            全部（{rows.length}）
+          </button>
+          <button
+            type="button"
+            className={`rounded-full border px-3 py-1.5 text-sm ${
+              outcomeFilter === "未遇"
+                ? "border-amber-500 bg-amber-50 font-semibold text-amber-950"
+                : "border-amber-300 bg-amber-50/60 text-amber-950 hover:bg-amber-50"
+            }`}
+            onClick={() => {
+              setOutcomeFilter("未遇");
+              setSelected({});
+            }}
+          >
+            未遇名單（{outcomeCounts["未遇"] ?? 0}）
+          </button>
+          {outcomeOptions
+            .filter((item) => item !== "未遇")
+            .map((item) => (
+              <button
+                key={item}
+                type="button"
+                className={`rounded-full border px-3 py-1.5 text-sm ${
+                  outcomeFilter === item
+                    ? "border-primary bg-primary/10 font-medium text-primary"
+                    : "bg-background hover:bg-muted/40"
+                }`}
+                onClick={() => {
+                  setOutcomeFilter(item);
+                  setSelected({});
+                }}
+              >
+                {item}（{outcomeCounts[item] ?? 0}）
+              </button>
+            ))}
+          {outcomeFilter === "未遇" && filtered.length > 0 && (
+            <button
+              type="button"
+              className="rounded-full border border-emerald-300 bg-emerald-50 px-3 py-1.5 text-sm font-medium text-emerald-950 hover:bg-emerald-100"
+              onClick={() => toggleAllFiltered(true)}
+            >
+              全選未遇（{filtered.length}）以便改正
+            </button>
+          )}
+        </div>
+
         <p className="text-sm text-muted-foreground">
           {loading
             ? "載入中…"
-            : `目前列出 ${filtered.length}／${rows.length} 筆；已勾選 ${selectedIds.length} 筆。`}
+            : outcomeFilter === "未遇"
+              ? `未遇名單 ${filtered.length}／${rows.length} 筆；已勾選 ${selectedIds.length} 筆。可勾選後於下方改正建檔／民政／社政／狀態。`
+              : `目前列出 ${filtered.length}／${rows.length} 筆；已勾選 ${selectedIds.length} 筆。`}
         </p>
       </section>
 

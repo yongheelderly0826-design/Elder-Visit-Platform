@@ -1324,9 +1324,86 @@ function ApprovedVisitorRegistry({
     }
   }
 
-  function exportRosterCsv() {
+  async function exportRosterCsv() {
+    setInviteMessage(null);
+    type GasBankHit = {
+      bank_account?: string;
+      bank_name?: string;
+      bank_code?: string;
+      bank_account_name?: string;
+      using_others_account?: string;
+      address_type?: string;
+      address?: string;
+      account_source?: string;
+      passbook_status?: string;
+    };
+    let byNationalId: Record<string, GasBankHit> = {};
+    let byVisitorId: Record<string, GasBankHit> = {};
+    let byEmail: Record<string, GasBankHit> = {};
+    let gasAccountCount = 0;
+    let gasWarn: string | null = null;
+    try {
+      const response = await fetch("/api/users/gas-bank-accounts", { cache: "no-store" });
+      const json = (await response.json()) as {
+        data?: {
+          count?: number;
+          byNationalId?: Record<string, GasBankHit>;
+          byVisitorId?: Record<string, GasBankHit>;
+          byEmail?: Record<string, GasBankHit>;
+        };
+        error?: { message?: string };
+      };
+      if (!response.ok) {
+        gasWarn = json.error?.message
+          ? `完整銀行帳號讀取失敗：${json.error.message}（CSV 僅含末五碼／既有欄位）`
+          : "完整銀行帳號讀取失敗（CSV 僅含末五碼／既有欄位）";
+      } else {
+        byNationalId = json.data?.byNationalId ?? {};
+        byVisitorId = json.data?.byVisitorId ?? {};
+        byEmail = json.data?.byEmail ?? {};
+        gasAccountCount = Number(json.data?.count ?? 0);
+      }
+    } catch {
+      gasWarn = "完整銀行帳號讀取失敗（CSV 僅含末五碼／既有欄位）";
+    }
+
+    let withFullAccount = 0;
     const rows = exportRequests.map((request, index) => {
       const profile = request.visitorRegistrationProfile;
+      const nationalId = String(profile?.nationalId ?? "")
+        .trim()
+        .toUpperCase()
+        .replace(/[\s\-]/g, "");
+      const visitorCode = String(profile?.visitorCode ?? "").trim();
+      const email = String(request.email ?? "")
+        .trim()
+        .toLowerCase();
+      const gasHit =
+        (visitorCode && byVisitorId[visitorCode]) ||
+        (nationalId && byNationalId[nationalId]) ||
+        (email && byEmail[email]) ||
+        null;
+      const fullAccount = String(gasHit?.bank_account ?? "").replace(/\s/g, "");
+      const last5 = String(profile?.bankAccountLast5 ?? "").trim();
+      if (fullAccount) withFullAccount += 1;
+      const bankCode =
+        String(gasHit?.bank_code || profile?.bankCode || "").trim() || "";
+      const paddedCode =
+        /^\d+$/.test(bankCode) && bankCode.length < 3
+          ? bankCode.padStart(3, "0")
+          : bankCode;
+      const accountSourceLabel =
+        gasHit?.account_source === "visitor_master"
+          ? "訪查員主檔"
+          : gasHit?.account_source === "passbook_confirmed"
+            ? "存摺補件（已確認）"
+            : gasHit?.account_source === "passbook_pending"
+              ? "存摺補件（待審）"
+              : fullAccount
+                ? "GAS"
+                : last5
+                  ? "僅末五碼"
+                  : "";
       return {
         序號: String(index + 1),
         註冊申請編號: profile?.registrationCode ?? "",
@@ -1350,11 +1427,17 @@ function ApprovedVisitorRegistry({
         登入邀請狀態: inviteStatusLabels[profile?.authInviteStatus ?? "not_sent"],
         資料補完狀態: profile?.profileCompletionStatus ?? "incomplete",
         匯款審核狀態: remittanceStatusLabels[profile?.remittanceReviewStatus ?? "pending"],
-        銀行名稱: profile?.bankName ?? "",
-        銀行代碼: profile?.bankCode ?? "",
+        銀行名稱: gasHit?.bank_name || profile?.bankName || "",
+        銀行代碼: paddedCode,
         分行名稱: profile?.bankBranchName ?? "",
-        戶名: profile?.bankAccountName ?? "",
-        帳號末五碼: profile?.bankAccountLast5 ?? "",
+        戶名: gasHit?.bank_account_name || profile?.bankAccountName || "",
+        銀行帳號: fullAccount,
+        帳號末五碼: last5 || (fullAccount ? fullAccount.slice(-5) : ""),
+        帳戶資料來源: accountSourceLabel,
+        存摺補件狀態: gasHit?.passbook_status || "",
+        委用他人帳戶: gasHit?.using_others_account || "",
+        地址類型: gasHit?.address_type || "",
+        地址: gasHit?.address || "",
         存摺附件: profile?.passbookCoverUrl ? "已上傳" : "未上傳",
         QRCode: profile?.qrCodePayload ?? "",
         審核通過時間: profile?.socialBureauReviewedAt ?? request.submittedAt,
@@ -1365,6 +1448,11 @@ function ApprovedVisitorRegistry({
       selectedRequests.length > 0 ? "已勾選訪員名冊.csv" : "已通過訪員名冊.csv",
       toCsv(rows),
       "text/csv;charset=utf-8",
+    );
+    setInviteMessage(
+      gasWarn
+        ? `已匯出 ${rows.length} 筆名冊。${gasWarn}`
+        : `已匯出 ${rows.length} 筆名冊（含帳戶欄；完整帳號 ${withFullAccount} 筆，來源主檔／存摺補件共 ${gasAccountCount} 筆可對到）。`,
     );
   }
 
@@ -1519,7 +1607,7 @@ function ApprovedVisitorRegistry({
             type="button"
             variant="outline"
             className="w-full"
-            onClick={exportRosterCsv}
+            onClick={() => void exportRosterCsv()}
             disabled={exportRequests.length === 0}
           >
             <Download className="h-4 w-4" />
@@ -2058,7 +2146,7 @@ function ApprovedVisitorRegistry({
 
       {mode === "approved" && (
       <p className="mt-3 text-xs leading-5 text-muted-foreground">
-        CSV 與 JSON 僅提供名冊和照片狀態；需交付證件照時，請使用「匯出證件照 ZIP」，照片會依訪員正式編碼命名。
+        CSV 名冊含銀行帳號（優先完整帳號，來自存摺補件確認後之 GAS 主檔；否則末五碼）。JSON 不含完整帳號字串；證件照請用「匯出證件照 ZIP」。
       </p>
       )}
       {correctingRequest ? (
@@ -2693,10 +2781,30 @@ function toCsv(rows: Array<Record<string, string>>) {
   const headers = Object.keys(rows[0]);
   const csvRows = [
     headers.join(","),
-    ...rows.map((row) => headers.map((header) => escapeCsvValue(row[header] ?? "")).join(",")),
+    ...rows.map((row) =>
+      headers
+        .map((header) => escapeCsvValue(formatCsvCell(header, row[header] ?? "")))
+        .join(","),
+    ),
   ];
 
   return `\uFEFF${csvRows.join("\n")}`;
+}
+
+/** 長數字帳號／證號強制當文字，避免 Excel 變科學記號或丟前導零。 */
+function formatCsvCell(header: string, value: string) {
+  const v = String(value ?? "");
+  if (!v) return "";
+  if (
+    header === "銀行帳號" ||
+    header === "銀行代碼" ||
+    header === "帳號末五碼" ||
+    header === "身分證字號" ||
+    header === "手機"
+  ) {
+    return `="${v.replace(/"/g, '""')}"`;
+  }
+  return v;
 }
 
 function escapeCsvValue(value: string) {
