@@ -346,7 +346,7 @@ export function VisitorProfilePanel() {
                   <div className="grid gap-3 sm:grid-cols-[1fr_auto] sm:items-center">
                     <div>
                       <p className="text-sm text-muted-foreground">
-                        可拍攝或選擇存摺封面照片。系統會自動縮小、轉黑白並壓縮保存，後續由承辦管理者確認匯款資料。
+                        可從相簿上傳或現場拍照存摺封面。系統會自動縮小、轉黑白並壓縮保存，後續由承辦管理者確認匯款資料。
                       </p>
                       <p className="mt-1 text-xs text-muted-foreground">
                         建議只提供匯款必要資訊，避免上傳不必要的個資頁面。
@@ -354,12 +354,11 @@ export function VisitorProfilePanel() {
                     </div>
                     <label className="inline-flex h-10 cursor-pointer items-center justify-center gap-2 rounded-md border bg-card px-3 text-sm font-medium">
                       <Upload className="h-4 w-4" />
-                      選擇檔案
+                      上傳／拍照
                       <input
                         className="sr-only"
                         type="file"
                         accept="image/*"
-                        capture="environment"
                         disabled={passbookProcessing}
                         onChange={(event) => void handlePassbookFile(event.target.files?.[0])}
                       />

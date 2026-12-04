@@ -139,7 +139,7 @@ export function PassbookSubmitPanel({
       setPassbookDataUrl(compact);
       setMessage("已壓縮存摺照片，請確認後送出。");
     } catch {
-      setMessage("存摺照片處理失敗，請重新拍攝較清楚的圖片。");
+      setMessage("存摺照片處理失敗，請重新上傳或拍攝較清楚的圖片。");
     } finally {
       setPhotoBusy(false);
     }
@@ -409,16 +409,40 @@ export function PassbookSubmitPanel({
               <Field label="存摺封面照片">
                 <div className="rounded-md border border-dashed border-stone-300 bg-white p-3">
                   <p className="text-xs leading-relaxed text-stone-500">
-                    請拍攝存摺封面，帳號清晰、勿遮擋。系統會自動縮小並轉成黑白圖。
+                    可從相簿上傳截圖／照片，或現場拍攝存摺封面；帳號需清晰、勿遮擋。系統會自動縮小並轉成黑白圖。
                   </p>
-                  <input
-                    className="mt-3 block w-full text-sm"
-                    type="file"
-                    accept="image/*"
-                    capture="environment"
-                    disabled={photoBusy}
-                    onChange={(event) => void handlePassbookFile(event.target.files?.[0])}
-                  />
+                  <div className="mt-3 grid grid-cols-2 gap-2">
+                    <label className="inline-flex h-10 cursor-pointer items-center justify-center rounded-md border border-stone-300 bg-white px-3 text-sm font-medium text-stone-800">
+                      相簿上傳
+                      <input
+                        className="sr-only"
+                        type="file"
+                        accept="image/*"
+                        disabled={photoBusy}
+                        onChange={(event) => {
+                          void handlePassbookFile(event.target.files?.[0]);
+                          event.target.value = "";
+                        }}
+                      />
+                    </label>
+                    <label className="inline-flex h-10 cursor-pointer items-center justify-center rounded-md border border-stone-300 bg-white px-3 text-sm font-medium text-stone-800">
+                      拍照
+                      <input
+                        className="sr-only"
+                        type="file"
+                        accept="image/*"
+                        capture="environment"
+                        disabled={photoBusy}
+                        onChange={(event) => {
+                          void handlePassbookFile(event.target.files?.[0]);
+                          event.target.value = "";
+                        }}
+                      />
+                    </label>
+                  </div>
+                  {photoBusy ? (
+                    <p className="mt-2 text-xs text-stone-500">正在處理照片…</p>
+                  ) : null}
                   {passbookDataUrl && (
                     // eslint-disable-next-line @next/next/no-img-element
                     <img
